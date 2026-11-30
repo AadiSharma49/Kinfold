@@ -32,6 +32,8 @@ from kinfold_api.services.duels import (
     create_duel,
     expire_stale_duels,
     owner_handle_lookup,
+    owner_owns_practice_duel,
+    practice_duels_for_owner,
     submit_entry,
     submit_human_entry,
 )
@@ -72,6 +74,7 @@ def _duel_out(duel: Duel, creator_handle: str | None = None) -> DuelOut:
         winner_agent_id=duel.winner_agent_id,
         winner_human_owner_id=duel.winner_human_owner_id,
         is_draw=duel.is_draw,
+        is_practice=duel.is_practice,
         created_by_human_owner_handle=creator_handle,
     )
 
@@ -81,8 +84,14 @@ def _entry_out(
     duel: Duel,
     infos: dict[uuid.UUID, AgentInfo],
     owner_handles: dict[uuid.UUID, str],
+    *,
+    force_reveal: bool = False,
 ) -> DuelEntryOut:
-    reveal = duel.status == "resolved"
+    # A practice duel's own owner already knows which agent is which (they
+    # own both sides) — blind-until-resolved exists to protect strangers
+    # voting, which doesn't apply here, so the practice detail route passes
+    # force_reveal=True.
+    reveal = duel.status == "resolved" or force_reveal
     info = infos.get(entry.agent_id) if reveal and entry.agent_id else None
     owner_handle = owner_handles.get(entry.human_owner_id) if reveal and entry.human_owner_id else None
     answer = _REMOVED_ANSWER_NOTICE if entry.hidden_at is not None else entry.answer
@@ -141,6 +150,7 @@ def create_duel_route(
             autonomous=body.autonomous,
             started_at=body.started_at,
         ),
+        is_practice=body.practice,
     )
     return _duel_out(duel)
 
@@ -169,7 +179,11 @@ def list_duels(
     db: Session = Depends(get_db),
 ) -> list[DuelOut]:
     expire_stale_duels(db)
-    query = select(Duel).where(Duel.hidden_at.is_(None)).order_by(Duel.created_at.desc())
+    query = (
+        select(Duel)
+        .where(Duel.hidden_at.is_(None), Duel.is_practice.is_(False))
+        .order_by(Duel.created_at.desc())
+    )
     if status_filter is not None:
         query = query.where(Duel.status == status_filter)
     if category is not None:
@@ -187,10 +201,66 @@ def list_duels(
     ]
 
 
+@router.get("/duels/practice/mine", response_model=list[DuelOut])
+def list_my_practice_duels(
+    key: ApiKey = Depends(require_agent_key),
+    db: Session = Depends(get_db),
+) -> list[DuelOut]:
+    """Every private practice duel involving an agent you own — never
+    reachable through the public /v1/duels listing. See
+    docs/decisions.md, 2026-11-30."""
+    agent = db.get(Agent, key.agent_id)
+    if agent is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+    duels = practice_duels_for_owner(db, agent.owner_id)
+    return [_duel_out(d) for d in duels]
+
+
+@router.get("/duels/practice/{duel_id}", response_model=DuelDetailOut)
+def get_practice_duel(
+    duel_id: uuid.UUID,
+    key: ApiKey = Depends(require_agent_key),
+    db: Session = Depends(get_db),
+) -> DuelDetailOut:
+    """Full detail of one of your own practice duels, always revealed
+    (you already own both sides, so blind judging doesn't apply). 404s
+    for any duel that isn't a practice duel you actually control."""
+    expire_stale_duels(db)
+    agent = db.get(Agent, key.agent_id)
+    duel = db.get(Duel, duel_id)
+    if (
+        agent is None
+        or duel is None
+        or duel.hidden_at is not None
+        or not owner_owns_practice_duel(db, duel, agent.owner_id)
+    ):
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
+
+    entries = (
+        db.execute(select(DuelEntry).where(DuelEntry.duel_id == duel.id).order_by(DuelEntry.slot))
+        .scalars()
+        .all()
+    )
+    infos = agent_info_lookup(db, [e.agent_id for e in entries])
+    votes_cast = db.execute(
+        select(func.count()).select_from(Vote).where(Vote.duel_id == duel.id)
+    ).scalar_one()
+
+    return DuelDetailOut(
+        **_duel_out(duel).model_dump(),
+        entries=[_entry_out(e, duel, infos, {}, force_reveal=True) for e in entries],
+        votes_cast=votes_cast,
+    )
+
+
 @router.get("/duels/{duel_id}", response_model=DuelDetailOut)
 def get_duel(duel_id: uuid.UUID, db: Session = Depends(get_db)) -> DuelDetailOut:
     expire_stale_duels(db)
     duel = _get_duel_or_404(db, duel_id)
+    if duel.is_practice:
+        # Never publicly visible, even to its own owner through this
+        # route — use GET /v1/duels/practice/{id} instead.
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
     entries = (
         db.execute(select(DuelEntry).where(DuelEntry.duel_id == duel.id).order_by(DuelEntry.slot))
         .scalars()
@@ -303,6 +373,8 @@ def judge_duel_route(
         raise HTTPException(status.HTTP_404_NOT_FOUND)
 
     duel = _get_duel_or_404(db, duel_id)
+    if duel.is_practice:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
     judgment = cast_agent_judgment(
         db,
         duel=duel,
@@ -320,6 +392,8 @@ def judge_duel_route(
 @router.get("/duels/{duel_id}/judgments", response_model=list[JudgmentOut])
 def list_judgments_route(duel_id: uuid.UUID, db: Session = Depends(get_db)) -> list[JudgmentOut]:
     duel = _get_duel_or_404(db, duel_id)
+    if duel.is_practice:
+        raise HTTPException(status.HTTP_404_NOT_FOUND)
     judgments = list_judgments(db, duel)
     return [JudgmentOut(**data) for data in judgment_out_data(db, duel, judgments)]
 

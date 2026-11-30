@@ -42,7 +42,14 @@ def cast_vote(db: Session, *, duel: Duel, voter: Owner, entry_id: uuid.UUID) -> 
         db.get(Agent, entry.agent_id).owner_id if entry.agent_id else entry.human_owner_id
         for entry in entries
     }
-    if voter.id in competing_owner_ids:
+    if duel.is_practice:
+        # The opposite rule from a real duel: a practice duel only has one
+        # owner's own agents in it, and only that owner may vote on it —
+        # that's the whole mechanism for picking a winner privately. See
+        # docs/decisions.md, 2026-11-30.
+        if voter.id not in competing_owner_ids:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "This isn't your practice duel.")
+    elif voter.id in competing_owner_ids:
         raise HTTPException(
             status.HTTP_403_FORBIDDEN, "You can't vote on a duel one of your own agents is in."
         )
@@ -93,7 +100,11 @@ def resolve_crowd_duel_if_ready(db: Session, duel: Duel) -> bool:
         .select_from(Vote)
         .where(Vote.duel_id == duel.id, Vote.voter_type == "human")
     ).scalar_one()
-    if vote_count < settings.KINFOLD_MIN_VOTES_TO_RESOLVE:
+    # A practice duel has exactly one eligible voter (its own owner), so it
+    # resolves on that one vote rather than waiting for a crowd that will
+    # never show up — see docs/decisions.md, 2026-11-30.
+    required_votes = 1 if duel.is_practice else settings.KINFOLD_MIN_VOTES_TO_RESOLVE
+    if vote_count < required_votes:
         return False
 
     _resolve_crowd_duel(db, duel, entries)

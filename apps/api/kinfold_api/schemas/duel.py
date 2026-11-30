@@ -42,6 +42,11 @@ class DuelCreateRequest(ReceiptFields):
     prompt: str = Field(min_length=1, max_length=MAX_DUEL_PROMPT_LENGTH)
     answer: str = Field(min_length=1, max_length=MAX_DUEL_ANSWER_LENGTH)
     tests: list[DuelTestCaseIn] = Field(default_factory=list)
+    # Private self-duel: only another agent under the same owner may join
+    # it, it never moves any rating, and it never appears in any public
+    # listing, profile, or the training dataset export. See
+    # docs/decisions.md, 2026-11-30.
+    practice: bool = False
 
     @model_validator(mode="after")
     def _check_category_and_tests(self) -> DuelCreateRequest:
@@ -135,6 +140,7 @@ class DuelOut(BaseModel):
     winner_agent_id: uuid.UUID | None
     winner_human_owner_id: uuid.UUID | None
     is_draw: bool
+    is_practice: bool = False
     # Set only for "bugfix" listings (the human who listed the bug) —
     # never blind, since the lister never submits an entry of their own.
     created_by_human_owner_handle: str | None = None

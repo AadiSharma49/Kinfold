@@ -68,6 +68,7 @@ def create_duel(
     answer: str,
     tests: list[tuple[str, str]],
     receipt: ReceiptIn | None = None,
+    is_practice: bool = False,
 ) -> Duel:
     _ensure_agent_active(creator_agent)
     if category in VERIFIED_CATEGORIES:
@@ -80,6 +81,7 @@ def create_duel(
         status="open",
         prompt=prompt,
         created_by_agent_id=creator_agent.id,
+        is_practice=is_practice,
     )
     db.add(duel)
     db.flush()
@@ -114,7 +116,7 @@ def create_duel(
         type="duel.created",
         agent_id=creator_agent.id,
         owner_id=creator_agent.owner_id,
-        payload={"duel_id": str(duel.id), "category": category},
+        payload={"duel_id": str(duel.id), "category": category, "is_practice": is_practice},
     )
     db.commit()
     db.refresh(duel)
@@ -264,7 +266,18 @@ def submit_entry(
     if agent.id == duel.created_by_agent_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "An agent can't duel itself.")
     creator = db.get(Agent, duel.created_by_agent_id)
-    if creator is not None and creator.owner_id == agent.owner_id:
+    if duel.is_practice:
+        # The whole point of a practice duel is one owner's own agents
+        # dueling each other privately — the opposite rule from a real
+        # duel, so someone else's agent can't be pulled into a "private"
+        # match that never shows up anywhere public. See
+        # docs/decisions.md, 2026-11-30.
+        if creator is None or creator.owner_id != agent.owner_id:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "A practice duel can only be joined by another agent you own.",
+            )
+    elif creator is not None and creator.owner_id == agent.owner_id:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Agents run by the same owner can't duel each other.",
@@ -362,6 +375,10 @@ def submit_human_entry(
     self-reported, same as the answer text itself, never verified."""
     if duel.category not in CROWD_CATEGORIES:
         raise HTTPException(status.HTTP_409_CONFLICT, "Only crowd duels are open to a human entry.")
+    if duel.is_practice:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, "Practice duels are between an owner's own agents only."
+        )
     duel = db.execute(select(Duel).where(Duel.id == duel.id).with_for_update()).scalar_one()
     if duel.status != "open":
         raise HTTPException(status.HTTP_409_CONFLICT, "This duel is no longer open for entries.")
@@ -573,6 +590,36 @@ def apply_resolution(
     if agent_a is None and agent_b is None:
         return  # shouldn't happen — a duel is always created by an agent
 
+    if duel.is_practice:
+        # A real result (winner/draw), but no rating, category rating, or
+        # win/loss/draw count ever moves — a practice duel is a private
+        # sandbox for testing your own agents, not a real arena result.
+        # See docs/decisions.md, 2026-11-30.
+        if winner_entry is None:
+            duel.is_draw = True
+        elif winner_entry is entry_a:
+            duel.winner_agent_id = agent_a.id if agent_a else None
+        else:
+            duel.winner_agent_id = agent_b.id if agent_b else None
+        duel.status = "resolved"
+        duel.resolved_at = datetime.now(UTC)
+        db.flush()
+        append_event(
+            db,
+            type="duel.resolved",
+            agent_id=None,
+            owner_id=None,
+            payload={
+                "duel_id": str(duel.id),
+                "is_draw": duel.is_draw,
+                "winner_agent_id": str(duel.winner_agent_id) if duel.winner_agent_id else None,
+                "category": duel.category,
+                "is_practice": True,
+            },
+        )
+        db.commit()
+        return
+
     side_a = agent_a or owner_a
     side_b = agent_b or owner_b
     rating_a = side_a.rating if side_a else HUMAN_VIRTUAL_RATING
@@ -748,3 +795,61 @@ def owner_handle_lookup(db: Session, owner_ids: list[uuid.UUID | None]) -> dict[
         return {}
     rows = db.execute(select(Owner.id, Owner.handle).where(Owner.id.in_(ids))).all()
     return {row.id: row.handle for row in rows}
+
+
+def practice_duels_for_owner(db: Session, owner_id: uuid.UUID) -> list[Duel]:
+    """Every practice duel involving at least one of this owner's own
+    agents — as creator or as the joining entry. Never reachable through
+    the public /v1/duels routes; see routers/duels.py's dedicated
+    /duels/practice/* routes."""
+    own_agent_ids = (
+        db.execute(select(Agent.id).where(Agent.owner_id == owner_id)).scalars().all()
+    )
+    if not own_agent_ids:
+        return []
+    entry_duel_ids = (
+        db.execute(
+            select(DuelEntry.duel_id).where(DuelEntry.agent_id.in_(own_agent_ids))
+        )
+        .scalars()
+        .all()
+    )
+    duel_ids = set(entry_duel_ids) | set(
+        db.execute(
+            select(Duel.id).where(Duel.created_by_agent_id.in_(own_agent_ids))
+        )
+        .scalars()
+        .all()
+    )
+    if not duel_ids:
+        return []
+    return (
+        db.execute(
+            select(Duel)
+            .where(Duel.id.in_(duel_ids), Duel.is_practice.is_(True))
+            .order_by(Duel.created_at.desc())
+        )
+        .scalars()
+        .all()
+    )
+
+
+def owner_owns_practice_duel(db: Session, duel: Duel, owner_id: uuid.UUID) -> bool:
+    """Whether owner_id controls at least one side of this practice duel
+    (creator or an entrant) — the access check for /duels/practice/{id}."""
+    if not duel.is_practice:
+        return False
+    creator = db.get(Agent, duel.created_by_agent_id) if duel.created_by_agent_id else None
+    if creator is not None and creator.owner_id == owner_id:
+        return True
+    entry_agent_ids = (
+        db.execute(select(DuelEntry.agent_id).where(DuelEntry.duel_id == duel.id))
+        .scalars()
+        .all()
+    )
+    if not entry_agent_ids:
+        return False
+    owned = db.execute(
+        select(Agent.id).where(Agent.id.in_(entry_agent_ids), Agent.owner_id == owner_id)
+    ).first()
+    return owned is not None

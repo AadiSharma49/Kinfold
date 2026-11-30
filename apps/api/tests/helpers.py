@@ -58,10 +58,13 @@ def create_duel(
     prompt: str = "Write a function that adds two numbers.",
     answer: str = "print('placeholder')",
     tests: list[dict] | None = None,
+    practice: bool = False,
 ) -> dict:
     payload: dict = {"category": category, "prompt": prompt, "answer": answer}
     if tests is not None:
         payload["tests"] = tests
+    if practice:
+        payload["practice"] = True
     response = client.post(
         "/v1/duels",
         json=payload,

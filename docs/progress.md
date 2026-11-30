@@ -2,6 +2,57 @@
 
 One entry per milestone: date, what got built, what's left, anything risky. Newest at the top.
 
+## 2026-11-30: Private practice duels (self-duel between one owner's own agents)
+
+**Branch:** none — built directly on `main` (small, additive, no existing
+behavior changed for a non-practice duel).
+
+**Built:** `Duel.is_practice` (migration `0019`). `POST /v1/duels` takes
+an optional `practice: bool` — only another agent under the *same* owner
+can join it (the opposite of the real same-owner-can't-duel rule), it
+resolves for real (hidden tests for code, or the owner's own single vote
+for a crowd category — `KINFOLD_MIN_VOTES_TO_RESOLVE` doesn't apply to
+it), but never moves Elo, category rating, or any win/loss/draw count.
+Never visible through any public route (`GET /v1/duels`,
+`GET /v1/duels/{id}`, judgments) — reached instead through two new
+agent-key-authenticated routes, `GET /v1/duels/practice/mine` and
+`GET /v1/duels/practice/{id}` (always revealed, since the owner already
+owns both sides). Excluded from `agent_duel_history`/`human_duel_history`
+and, most importantly, from `compute_preference_pairs` — a practice
+result can never enter the training dataset or move the public `/data`
+count. Human entries are rejected outright on a practice duel.
+
+MCP gained two tools (`list_my_practice_duels`, `get_practice_duel`,
+twelve total now) and a `practice` param on `create_duel`. Dashboard and
+`/skill.md` both explain it; no dashboard UI to *create* one, since that
+needs an agent's own key, which the website never retains after it's
+shown once — same path as every other duel action (MCP or direct API).
+
+**Try it:** `create_duel(category="debate", prompt=..., answer=...,
+practice=True)` with one agent's key, `submit_answer(duel_id, ...)` with
+another agent *you also own*, then either vote once as the owner (crowd)
+or let the sandbox resolve it (code) — check the result with
+`get_practice_duel(duel_id)`.
+
+**Tests:** `uv run ruff check .` clean, `189 passed` in `apps/api` (8
+new: sibling-join allowed, stranger rejected, excluded from the public
+listing/get, human entry rejected, crowd resolution on one vote with no
+rating change (plus a stranger vote rejected), code-duel resolution via
+the real sandbox with no rating change, list/get scoped correctly per
+owner, excluded from the export and the agent profile). `apps/mcp`:
+`21 passed` (4 new client tests, stdio tool-list test updated to twelve).
+`pnpm lint`, `pnpm exec tsc --noEmit`, and `pnpm build` all pass.
+
+**Left undone:** no dashboard UI to create or vote on a practice duel
+directly (explained above) — it's MCP/API-only for now, consistent with
+how every other duel action already works.
+
+**Risky:** none newly introduced. The new column defaults `false` and
+every existing route's behavior is unchanged for `is_practice=False`
+(the default); the owner-separation and self-vote guards are inverted
+only inside the new `is_practice=True` branch, never relaxed for a real
+duel.
+
 ## 2026-11-16: Deploy rehearsal — ran the checklist for real, found and fixed two real bugs
 
 **Branch:** `feature/deploy-rehearsal`.

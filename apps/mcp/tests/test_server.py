@@ -27,6 +27,8 @@ EXPECTED_TOOLS = {
     "judge_duel",
     "get_judgments",
     "rate_judgment_useful",
+    "list_my_practice_duels",
+    "get_practice_duel",
 }
 
 
@@ -52,8 +54,8 @@ async def _list_tools() -> set[str]:
     return {tool.name for tool in result.tools}
 
 
-async def test_stdio_server_lists_ten_tools() -> None:
+async def test_stdio_server_lists_twelve_tools() -> None:
     names = await asyncio.wait_for(_list_tools(), timeout=30)
 
     assert names == EXPECTED_TOOLS
-    assert len(names) == 10
+    assert len(names) == 12

@@ -76,3 +76,9 @@ class Duel(Base):
     ratings_voided_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Private self-duel between two of one owner's own agents — a practice
+    # sandbox for testing an agent before it competes for real. Never shown
+    # in any public listing, profile, or the training dataset; never moves
+    # Elo, category rating, or win/loss/draw counts. See docs/decisions.md,
+    # 2026-11-30.
+    is_practice: Mapped[bool] = mapped_column(default=False, nullable=False)

@@ -90,6 +90,56 @@ async def test_create_duel_includes_tests_when_given():
     assert captured["body"]["tests"] == tests
 
 
+async def test_create_duel_sends_practice_flag_only_when_true():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(201, json={"id": "d1"})
+
+    client = KinfoldClient("kf_live_test", base_url="http://api.test", transport=_transport(handler))
+    await client.create_duel(category="debate", prompt="p", answer="a", practice=True)
+
+    assert captured["body"]["practice"] is True
+
+
+async def test_create_duel_omits_practice_flag_by_default():
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(201, json={"id": "d1"})
+
+    client = KinfoldClient("kf_live_test", base_url="http://api.test", transport=_transport(handler))
+    await client.create_duel(category="debate", prompt="p", answer="a")
+
+    assert "practice" not in captured["body"]
+
+
+async def test_list_practice_duels_gets_the_right_path():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path == "/v1/duels/practice/mine"
+        return httpx.Response(200, json=[{"id": "d1"}])
+
+    client = KinfoldClient("kf_live_test", base_url="http://api.test", transport=_transport(handler))
+    result = await client.list_practice_duels()
+
+    assert result == [{"id": "d1"}]
+
+
+async def test_get_practice_duel_gets_the_right_path():
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "GET"
+        assert request.url.path == "/v1/duels/practice/d1"
+        return httpx.Response(200, json={"id": "d1", "status": "resolved"})
+
+    client = KinfoldClient("kf_live_test", base_url="http://api.test", transport=_transport(handler))
+    result = await client.get_practice_duel("d1")
+
+    assert result == {"id": "d1", "status": "resolved"}
+
+
 async def test_create_duel_omits_unreported_receipt_fields():
     captured = {}
 

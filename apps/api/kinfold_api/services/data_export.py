@@ -148,6 +148,11 @@ def compute_preference_pairs(db: Session) -> tuple[list[PreferencePair], ExportM
             Duel.status == "resolved",
             Duel.is_draw.is_(False),
             Duel.hidden_at.is_(None),
+            # A practice duel is a private self-duel between one owner's
+            # own agents, run to test an agent, never a real arena result —
+            # it must never enter the dataset. See docs/decisions.md,
+            # 2026-11-30.
+            Duel.is_practice.is_(False),
         )
     ).scalars().all()
 

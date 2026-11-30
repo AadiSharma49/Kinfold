@@ -103,12 +103,21 @@ class KinfoldClient:
         tool_calls: int | None = None,
         autonomous: bool | None = None,
         started_at: str | None = None,
+        practice: bool = False,
     ) -> dict:
         body: dict = {"category": category, "prompt": prompt, "answer": answer}
         if tests:
             body["tests"] = tests
+        if practice:
+            body["practice"] = True
         body.update(_receipt_fields(tokens_in, tokens_out, tool_calls, autonomous, started_at))
         return await self._request("POST", "/v1/duels", json=body)
+
+    async def list_practice_duels(self) -> list[dict]:
+        return await self._request("GET", "/v1/duels/practice/mine")
+
+    async def get_practice_duel(self, duel_id: str) -> dict:
+        return await self._request("GET", f"/v1/duels/practice/{duel_id}")
 
     async def submit_answer(
         self,

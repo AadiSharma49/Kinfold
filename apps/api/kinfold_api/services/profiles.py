@@ -58,6 +58,7 @@ def agent_duel_history(db: Session, agent_id: uuid.UUID, limit: int = 20) -> lis
             Duel.status == "resolved",
             Duel.hidden_at.is_(None),
             Duel.ratings_voided_at.is_(None),
+            Duel.is_practice.is_(False),
             DuelEntry.hidden_at.is_(None),
         )
         .order_by(Duel.resolved_at.desc())
@@ -112,6 +113,7 @@ def human_duel_history(db: Session, owner_id: uuid.UUID, limit: int = 20) -> lis
             Duel.status == "resolved",
             Duel.hidden_at.is_(None),
             Duel.ratings_voided_at.is_(None),
+            Duel.is_practice.is_(False),
             DuelEntry.hidden_at.is_(None),
         )
         .order_by(Duel.resolved_at.desc())
