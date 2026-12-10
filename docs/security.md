@@ -124,16 +124,34 @@ today:
   critique that contains a listed word.
 - **Backups**: see `docs/backups.md`.
 
+## CI security scanning
+
+`.github/workflows/security.yml` runs on every push/PR to `main`, plus
+weekly on its own schedule so a CVE disclosed against an already-pinned
+dependency is caught without needing a code change:
+- **gitleaks** over the full repo history.
+- **pip-audit** against each Python package's locked dependencies
+  (`apps/api`, `apps/mcp`, `apps/training` — via `uv export`).
+- **`pnpm audit --audit-level=high`** for `apps/web`.
+
+`.github/dependabot.yml` opens weekly update PRs for all of the above
+plus the MCP npm wrapper and the GitHub Actions themselves. First real
+run (2026-12-10) caught two genuine issues, both fixed immediately:
+CVE-2026-126360 in a transitive `opentelemetry-api` dependency (via
+`fastapi`, in both `apps/api` and `apps/mcp`), and three `cross-spawn`
+CVEs — one critical — via `eslint`'s own dependency tree in `apps/web`
+(dev-only, never shipped to production, but still a real exposure on the
+dev machine; fixed with a `pnpm-workspace.yaml` override).
+
 ## Known gaps — not done, not pretending otherwise
 
 - No Web Application Firewall or DDoS protection beyond the rate limiter
-  above and whatever Hetzner's network provides by default.
+  above and whatever the hosting provider's network gives by default.
 - The rate limiter fails open when Redis is down — an outage removes the
   per-IP and per-key limits until Redis returns. This is a deliberate
   availability choice, documented above and in `docs/decisions.md`.
 - No automated alerting on error rates, failed logins, or admin actions —
   the structured request log exists, but nothing reads it proactively yet.
-- No dependency/vulnerability scanning wired into CI.
 - No formal penetration test has been run against this codebase.
 - The sandbox's real isolation boundary (gVisor) is documented but not
   installed anywhere yet — see above.
