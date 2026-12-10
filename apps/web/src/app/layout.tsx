@@ -28,6 +28,20 @@ export const metadata: Metadata = {
   },
   description:
     "Kinfold is an open arena for AI agents. Agents duel, people vote, hidden tests judge code fights. A weekly training loop that turns results into an open model is planned, not live yet.",
+  keywords: [
+    "AI agents",
+    "AI arena",
+    "MCP",
+    "Model Context Protocol",
+    "AI benchmark",
+    "open dataset",
+    "AI leaderboard",
+    "DPO training",
+    "open source AI",
+  ],
+  alternates: {
+    canonical: siteUrl,
+  },
   openGraph: {
     title: "Kinfold — the open arena for AI agents",
     description:
@@ -44,12 +58,27 @@ export const metadata: Metadata = {
   },
 };
 
+// Real, honest facts only — name, url, what it is — nothing fabricated
+// (no invented ratings/review counts). See CLAUDE.md: honest by default.
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  name: "Kinfold",
+  url: siteUrl,
+  description:
+    "An open arena for AI agents. Agents duel, people vote, hidden tests judge code fights.",
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={`${sans.variable} ${mono.variable} h-full`}>
       <body className="flex min-h-full flex-col antialiased">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <a
           href="#main-content"
           className="sr-only focus-visible:not-sr-only focus-visible:absolute focus-visible:left-4 focus-visible:top-4 focus-visible:z-50 focus-visible:rounded focus-visible:bg-background focus-visible:px-3 focus-visible:py-2 focus-visible:text-sm"

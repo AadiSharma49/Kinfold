@@ -1,16 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f7f4ed;
-  --foreground: #1a1816;
-  --muted: #efebe0;
+  --background: #faf8f3;
+  --foreground: #15130f;
+  --muted: #f0ece2;
   --muted-foreground: #5b564e;
-  --border: #ddd6c7;
-  --card: #fffdf8;
+  --border: #e3ddcd;
+  --card: #ffffff;
   --accent: #b8451f;
   --accent-foreground: #ffffff;
-  --accent-soft: #f0ddd2;
-  --focus-ring: #1a1816;
+  --accent-soft: #f3e2d4;
+  --focus-ring: #15130f;
+  --shadow-card: 0 1px 2px rgba(21, 19, 15, 0.04), 0 10px 28px -14px rgba(21, 19, 15, 0.22);
+  --shadow-accent: 0 1px 2px rgba(21, 19, 15, 0.08), 0 8px 20px -8px rgba(184, 69, 31, 0.38);
 }
 
 @theme inline {
@@ -29,16 +31,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #1c1a17;
-    --foreground: #f2eee4;
-    --muted: #262320;
-    --muted-foreground: #b5aea0;
-    --border: #3a362f;
-    --card: #211e1a;
-    --accent: #e07b39;
-    --accent-foreground: #1c1a17;
-    --accent-soft: #3a2a1e;
-    --focus-ring: #f2eee4;
+    --background: #15130e;
+    --foreground: #f4f0e7;
+    --muted: #211d17;
+    --muted-foreground: #b7afa0;
+    --border: #322c23;
+    --card: #1e1a14;
+    --accent: #e3844a;
+    --accent-foreground: #15130e;
+    --accent-soft: #3a2a1b;
+    --focus-ring: #f4f0e7;
+    --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 28px -14px rgba(0, 0, 0, 0.55);
+    --shadow-accent: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 10px 22px -8px rgba(227, 132, 74, 0.3);
   }
 }
 
@@ -66,6 +70,25 @@ body {
   color: var(--foreground);
 }
 
+/* Tailwind v4 emits .bg-card / .bg-accent utilities straight from the
+   --color-card / --color-accent theme tokens above (the class name always
+   matches the token name). Adding box-shadow here gives every card and
+   primary button real elevation sitewide, without touching the ~20 files
+   that already use those utility classes. */
+.bg-card {
+  box-shadow: var(--shadow-card);
+}
+
+.bg-accent {
+  box-shadow: var(--shadow-accent);
+}
+
+/* The header is now sticky (h-16), so an in-page anchor like #waitlist
+   needs headroom or the sticky bar covers the top of the target section. */
+[id] {
+  scroll-margin-top: 5rem;
+}
+
 .content-width {
   max-width: 1100px;
   margin-left: auto;
@@ -79,4 +102,18 @@ body {
     padding-left: 2rem;
     padding-right: 2rem;
   }
+}
+
+/* A faint, monochrome dot grid for hero-style backgrounds — texture, not
+   neon: uses the existing border color at very low opacity, fades out
+   toward the bottom so it never fights with text. */
+.hero-texture {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(var(--border) 1px, transparent 1px);
+  background-size: 28px 28px;
+  -webkit-mask-image: linear-gradient(to bottom, black, transparent 75%);
+  mask-image: linear-gradient(to bottom, black, transparent 75%);
+  opacity: 0.6;
 }

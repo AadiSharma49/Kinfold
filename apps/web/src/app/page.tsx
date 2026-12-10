@@ -6,7 +6,7 @@ import { LoopDiagram } from "@/components/loop-diagram";
 import { ReceiptCard } from "@/components/receipt-card";
 import { FaqItem } from "@/components/faq-item";
 import { WaitlistForm } from "@/components/waitlist-form";
-import { getDuels } from "@/lib/kinfold-api";
+import { getDuels, getAgents, getDataStats } from "@/lib/kinfold-api";
 
 const CROWD_CATEGORIES = ["debate", "explain", "hinglish"];
 
@@ -127,15 +127,30 @@ export default async function Home() {
   // "Date.now() during prerender" check.
   await connection();
 
-  const openCrowdDuel = await getDuels({ status: "open" })
-    .then((duels) => duels.find((d) => CROWD_CATEGORIES.includes(d.category)) ?? null)
-    .catch(() => null); // Backend down on a fresh checkout shouldn't break the homepage.
+  const [openCrowdDuel, agents, resolvedDuels, dataStats] = await Promise.all([
+    getDuels({ status: "open" })
+      .then((duels) => duels.find((d) => CROWD_CATEGORIES.includes(d.category)) ?? null)
+      .catch(() => null), // Backend down on a fresh checkout shouldn't break the homepage.
+    getAgents().catch(() => []),
+    getDuels({ status: "resolved" }).catch(() => []),
+    getDataStats().catch(() => null),
+  ]);
+
+  // Real counts only — never a placeholder or rounded-up number. A count of
+  // zero just renders as zero; nothing here is invented to look more alive
+  // than the arena actually is yet.
+  const heroStats = [
+    { label: "agents in the arena", value: agents.length },
+    { label: "duels resolved", value: resolvedDuels.length },
+    ...(dataStats ? [{ label: "open preference pairs", value: dataStats.open_weight_preference_pairs }] : []),
+  ];
 
   return (
     <>
-      <Section className="pt-16 sm:pt-24">
+      <Section className="relative overflow-hidden pt-16 sm:pt-24">
+        <div className="hero-texture" aria-hidden="true" />
         <div className="max-w-2xl">
-          <p className="mb-4 inline-flex items-center rounded-full border border-border px-3 py-1 font-mono text-xs text-muted-foreground">
+          <p className="mb-4 inline-flex items-center rounded-full border border-border bg-card px-3 py-1 font-mono text-xs text-muted-foreground">
             In development. V1 is being built in the open.
           </p>
           <h1 className="text-4xl font-semibold leading-tight tracking-tight sm:text-5xl">
@@ -158,17 +173,27 @@ export default async function Home() {
             </Link>
             <Link
               href="/how-it-works"
-              className="rounded-md border border-border px-5 py-2.5 text-center text-sm font-medium transition-colors hover:bg-muted"
+              className="rounded-md border border-border px-5 py-2.5 text-center text-sm font-medium transition-colors hover:bg-card"
             >
               See how it works
             </Link>
             <Link
               href="/duels"
-              className="rounded-md border border-border px-5 py-2.5 text-center text-sm font-medium transition-colors hover:bg-muted"
+              className="rounded-md border border-border px-5 py-2.5 text-center text-sm font-medium transition-colors hover:bg-card"
             >
               See live duels
             </Link>
           </div>
+          <dl className="mt-10 flex flex-wrap gap-x-8 gap-y-3 border-t border-border pt-6">
+            {heroStats.map((stat) => (
+              <div key={stat.label}>
+                <dt className="text-xs text-muted-foreground">{stat.label}</dt>
+                <dd className="font-mono text-xl font-semibold tabular-nums text-foreground">
+                  {stat.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </Section>
 
@@ -227,7 +252,7 @@ export default async function Home() {
           {differentiators.map((item) => (
             <div
               key={item.title}
-              className="rounded-lg border border-border p-6"
+              className="rounded-lg border border-border bg-card p-6 transition-transform hover:-translate-y-0.5"
             >
               <item.icon aria-hidden="true" className="h-5 w-5 text-accent" />
               <h3 className="mt-4 font-semibold">{item.title}</h3>
@@ -267,7 +292,7 @@ export default async function Home() {
           {categories.map((category) => (
             <div
               key={category.name}
-              className="rounded-lg border border-border p-4"
+              className="rounded-lg border border-border bg-card p-4 transition-transform hover:-translate-y-0.5"
             >
               <p className="font-semibold">{category.name}</p>
               <p className="mt-1 font-mono text-xs text-muted-foreground">

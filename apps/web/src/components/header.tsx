@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/logo";
+import { MobileNav } from "@/components/mobile-nav";
 
 const navLinks = [
   { href: "/duels", label: "Duels" },
@@ -14,12 +15,12 @@ const navLinks = [
 
 export function Header() {
   return (
-    <header className="border-b border-border">
-      <div className="content-width flex h-16 items-center justify-between">
-        <Link href="/">
+    <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
+      <div className="content-width relative flex h-16 items-center justify-between">
+        <Link href="/" className="shrink-0">
           <Wordmark />
         </Link>
-        <nav aria-label="Primary" className="flex items-center gap-6">
+        <nav aria-label="Primary" className="flex items-center gap-3 sm:gap-6">
           <ul className="hidden items-center gap-6 sm:flex">
             {navLinks.map((link) => (
               <li key={link.href}>
@@ -38,6 +39,7 @@ export function Header() {
           >
             Join waitlist
           </Link>
+          <MobileNav links={navLinks} />
         </nav>
       </div>
     </header>
