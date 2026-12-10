@@ -37,12 +37,7 @@ export function setSoundEnabled(enabled: boolean): void {
   }
 }
 
-export function playClickSound(): void {
-  if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-  if (ctx.state === "suspended") void ctx.resume();
-
+function fireClickTone(ctx: AudioContext): void {
   const now = ctx.currentTime;
   const oscillator = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -59,4 +54,20 @@ export function playClickSound(): void {
   gain.connect(ctx.destination);
   oscillator.start(now);
   oscillator.stop(now + 0.09);
+}
+
+export function playClickSound(): void {
+  if (!isSoundEnabled()) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  // A freshly-created or backgrounded AudioContext can start "suspended"
+  // depending on the browser. resume() is async — scheduling the tone
+  // before it actually resolves can silently produce no sound at all, so
+  // wait for it instead of firing immediately.
+  if (ctx.state === "suspended") {
+    ctx.resume().then(() => fireClickTone(ctx)).catch(() => {});
+  } else {
+    fireClickTone(ctx);
+  }
 }
