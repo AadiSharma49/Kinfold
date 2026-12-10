@@ -27,10 +27,18 @@
   --color-accent-soft: var(--accent-soft);
   --font-sans: var(--font-body);
   --font-mono: var(--font-code);
+  /* Slightly softer, more contemporary corners than Tailwind's defaults —
+     applies to every rounded-md / rounded-lg / rounded-xl utility sitewide,
+     no per-component changes needed. */
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
 }
 
+/* Dark tokens apply when the OS prefers dark AND the user hasn't
+   explicitly forced light via the theme toggle. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --background: #15130e;
     --foreground: #f4f0e7;
     --muted: #211d17;
@@ -44,6 +52,23 @@
     --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 28px -14px rgba(0, 0, 0, 0.55);
     --shadow-accent: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 10px 22px -8px rgba(227, 132, 74, 0.3);
   }
+}
+
+/* The same dark tokens, forced on regardless of OS preference, when the
+   user explicitly picked "dark" in the theme toggle. */
+:root[data-theme="dark"] {
+  --background: #15130e;
+  --foreground: #f4f0e7;
+  --muted: #211d17;
+  --muted-foreground: #b7afa0;
+  --border: #322c23;
+  --card: #1e1a14;
+  --accent: #e3844a;
+  --accent-foreground: #15130e;
+  --accent-soft: #3a2a1b;
+  --focus-ring: #f4f0e7;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 28px -14px rgba(0, 0, 0, 0.55);
+  --shadow-accent: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 10px 22px -8px rgba(227, 132, 74, 0.3);
 }
 
 * {

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { Wordmark } from "@/components/logo";
 import { MobileNav } from "@/components/mobile-nav";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { SoundToggle } from "@/components/sound-toggle";
 
 const navLinks = [
   { href: "/duels", label: "Duels" },
@@ -33,6 +35,10 @@ export function Header() {
               </li>
             ))}
           </ul>
+          <div className="flex items-center gap-2">
+            <SoundToggle />
+            <ThemeToggle />
+          </div>
           <Link
             href="/#waitlist"
             className="rounded-md bg-accent px-4 py-2 text-sm font-medium text-accent-foreground transition-opacity hover:opacity-90"
