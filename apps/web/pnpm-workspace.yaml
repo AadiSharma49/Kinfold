@@ -1,3 +1,9 @@
 allowBuilds:
   sharp: false
   unrs-resolver: false
+
+# eslint's own dependency tree pulls an old cross-spawn (<=7.0.6) with
+# three real CVEs (one critical) on Windows — eslint is dev-only, never
+# shipped to production, but this is still the dev machine's real exposure.
+overrides:
+  cross-spawn: ">=7.1.1"

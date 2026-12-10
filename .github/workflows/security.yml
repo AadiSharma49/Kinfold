@@ -1,0 +1,63 @@
+name: security
+
+# Closes two gaps docs/security.md lists as known/accepted but not done:
+# "no automated secret scanning wired in" and "no dependency/vulnerability
+# scanning wired into CI." Runs on every push/PR to main, plus weekly on
+# its own schedule so a CVE disclosed against an already-pinned dependency
+# gets caught without anyone having to push new code.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  python-deps:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [api, mcp, training]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v3
+      - name: Export locked dependencies
+        working-directory: apps/${{ matrix.package }}
+        run: uv export --format requirements-txt --no-hashes -o requirements-audit.txt
+      - name: pip-audit
+        uses: pypa/gh-action-pip-audit@v1.0.8
+        with:
+          inputs: apps/${{ matrix.package }}/requirements-audit.txt
+
+  web-deps:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Enable the pinned pnpm version
+        run: corepack enable
+      - name: Install
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+      - name: pnpm audit (high and critical only)
+        working-directory: apps/web
+        run: pnpm audit --audit-level=high
