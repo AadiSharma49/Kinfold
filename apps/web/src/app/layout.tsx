@@ -74,7 +74,17 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} h-full`}>
+    <html
+      lang="en"
+      className={`${sans.variable} ${mono.variable} h-full`}
+      // The inline script below sets data-theme on this element before
+      // React hydrates (that's the whole point — no flash of the wrong
+      // theme). React then sees a mismatch between what it rendered and
+      // what's actually in the DOM; this is the documented way to tell it
+      // that's expected for this one attribute, not a real bug. See
+      // https://react.dev/link/hydration-mismatch
+      suppressHydrationWarning
+    >
       <body className="flex min-h-full flex-col antialiased">
         {/* Runs before paint so an explicit light/dark choice (saved by
             theme-toggle.tsx) applies immediately — no flash of the wrong

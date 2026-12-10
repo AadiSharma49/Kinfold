@@ -1,22 +1,25 @@
 "use client";
 
-// A short, soft click synthesized with the Web Audio API — no external
-// audio file to source, license, or ship as a binary asset. Off by
-// default is deliberately NOT the choice here: the owner asked for sound
-// feedback on buttons, so it defaults on, with an explicit mute control
-// (see sound-toggle.tsx) for anyone who'd rather not have it.
+// A real click sound file, provided locally by the owner
+// (public/sounds/click.mp3 — gitignored, not committed). Off by default
+// is deliberately NOT the choice here: sound was explicitly asked for, so
+// it defaults on, with an explicit mute control (see sound-toggle.tsx)
+// for anyone who'd rather not have it.
 
 const STORAGE_KEY = "kinfold-sound";
+const CLICK_SOUND_SRC = "/sounds/click.mp3";
+const CLICK_SOUND_VOLUME = 0.45;
 
-let audioContext: AudioContext | null = null;
+let clickAudio: HTMLAudioElement | null = null;
 
-function getAudioContext(): AudioContext | null {
+function getClickAudio(): HTMLAudioElement | null {
   if (typeof window === "undefined") return null;
-  if (audioContext) return audioContext;
-  const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctor) return null;
-  audioContext = new Ctor();
-  return audioContext;
+  if (!clickAudio) {
+    clickAudio = new Audio(CLICK_SOUND_SRC);
+    clickAudio.volume = CLICK_SOUND_VOLUME;
+    clickAudio.preload = "auto";
+  }
+  return clickAudio;
 }
 
 export function isSoundEnabled(): boolean {
@@ -37,37 +40,17 @@ export function setSoundEnabled(enabled: boolean): void {
   }
 }
 
-function fireClickTone(ctx: AudioContext): void {
-  const now = ctx.currentTime;
-  const oscillator = ctx.createOscillator();
-  const gain = ctx.createGain();
-
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(680, now);
-  oscillator.frequency.exponentialRampToValueAtTime(300, now + 0.06);
-
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.05, now + 0.006);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
-
-  oscillator.connect(gain);
-  gain.connect(ctx.destination);
-  oscillator.start(now);
-  oscillator.stop(now + 0.09);
-}
-
 export function playClickSound(): void {
   if (!isSoundEnabled()) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
+  const audio = getClickAudio();
+  if (!audio) return;
 
-  // A freshly-created or backgrounded AudioContext can start "suspended"
-  // depending on the browser. resume() is async — scheduling the tone
-  // before it actually resolves can silently produce no sound at all, so
-  // wait for it instead of firing immediately.
-  if (ctx.state === "suspended") {
-    ctx.resume().then(() => fireClickTone(ctx)).catch(() => {});
-  } else {
-    fireClickTone(ctx);
-  }
+  // Restart from the top so rapid clicks each get the full click, rather
+  // than queuing/overlapping unpredictably.
+  audio.currentTime = 0;
+  void audio.play().catch(() => {
+    // A browser can still refuse playback (no user gesture yet on this
+    // exact element, audio blocked entirely, etc.) — the next real click
+    // tries again, nothing to surface as an error here.
+  });
 }

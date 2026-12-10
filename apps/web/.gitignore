@@ -37,6 +37,10 @@ yarn-error.log*
 # vercel
 .vercel
 
+# UI click sound — provided locally by the owner, not committed; see
+# lib/ui-sound.ts
+/public/sounds/click.mp3
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts
