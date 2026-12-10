@@ -42,7 +42,7 @@ jobs:
         working-directory: apps/${{ matrix.package }}
         run: uv export --format requirements-txt --no-hashes -o requirements-audit.txt
       - name: pip-audit
-        uses: pypa/gh-action-pip-audit@v1.0.8
+        uses: pypa/gh-action-pip-audit@v1.1.0
         with:
           inputs: apps/${{ matrix.package }}/requirements-audit.txt
 
